@@ -163,7 +163,7 @@
     <!-- Campo RUT (Solo visible/activo en Retiro) -->
     <div class="input-group" id="groupRut">
       <label for="inputRut">RUT de la Persona:</label>
-      <input type="text" inputmode="numeric" id="inputRut" placeholder="Anotar RUT (si es K usar -11)..." disabled autocomplete="off">
+      <input type="text" inputmode="numeric" id="inputRut" placeholder="Anotar RUT (si es K usar -11)..." autocomplete="off">
     </div>
 
     <!-- Botón Guardar -->
@@ -212,7 +212,7 @@
       inputEquipo.value = "";
       inputRut.value = "";
       inputEquipo.disabled = false;
-      inputRut.disabled = true;
+      inputRut.disabled = false;
       btnGuardar.innerText = "💾 Guardar Registro";
 
       if (modoActual === "retiro") {
@@ -231,7 +231,10 @@
       return str ? str.trim().toUpperCase() : "";
     }
 
-    // Formateo automático de RUT chileno corregido (sin conflicto con terminados en 1-1 ni falsos positivos)
+    // Formateo automático de RUT chileno:
+    // - 8 dígitos terminado en -11: 1004986011 -> 10.049.860-11
+    // - 7 dígitos terminado en -11 (ej: 907575811 -> 9.075.758-11, o con 0 inicial 0907575811 -> 9.075.758-11)
+    // - Terminados en 1-1: 208148311 -> 20.814.831-1
     function formatearRutChileno(valor) {
       let limpio = valor.toUpperCase().replace(/[^0-9K]/g, "");
       if (limpio === "") return "";
@@ -239,7 +242,10 @@
       let cuerpo = "";
       let dv = "";
       
-      if (limpio.endsWith("11") && limpio.length === 10) {
+      const esRut10DigitosK = limpio.endsWith("11") && limpio.length === 10;
+      const esRut9DigitosK = limpio.endsWith("11") && limpio.length === 9 && /^[3-9]/.test(limpio);
+
+      if (esRut10DigitosK || esRut9DigitosK) {
         cuerpo = limpio.slice(0, -2);
         dv = "11";
       } else {
@@ -247,7 +253,6 @@
         dv = limpio.slice(-1);
       }
 
-      // Si se ingresó un 0 inicial para RUT de 7 dígitos terminado en -11 (ej: 0987654111 -> 9.876.541-11)
       if (cuerpo.length === 8 && cuerpo.startsWith("0")) {
         cuerpo = cuerpo.slice(1);
       }
@@ -266,12 +271,36 @@
       return cuerpoFormateado + "-" + dv;
     }
 
+    function actualizarEstadoBoton() {
+      const eq = limpiarTexto(inputEquipo.value);
+      const rt = limpiarTexto(inputRut.value);
+
+      if (modoActual === "retiro") {
+        btnGuardar.disabled = (eq === "" || rt === "");
+      } else {
+        btnGuardar.disabled = (eq === "");
+      }
+    }
+
     inputRut.addEventListener("input", function() {
       let valorActual = inputRut.value;
       inputRut.value = formatearRutChileno(valorActual);
+      actualizarEstadoBoton();
+    });
 
+    // Permite tocar la casilla RUT directamente sin apretar Enter en N° de Equipo
+    inputRut.addEventListener("focus", function() {
       if (modoActual === "retiro") {
-        btnGuardar.disabled = (inputRut.value.trim() === "");
+        const valEquipo = limpiarTexto(inputEquipo.value);
+        if (valEquipo !== "") {
+          inputEquipo.value = valEquipo;
+          statusBox.innerText = "Paso 2: Anotar RUT de la persona (si es K usar -11)";
+          statusBox.className = "status status-step2";
+        } else {
+          statusBox.innerText = "Falta anotar el número de equipo";
+          statusBox.className = "status danger";
+          inputEquipo.focus();
+        }
       }
     });
 
@@ -280,14 +309,11 @@
       const val = limpiarTexto(inputEquipo.value);
       if (val !== "") {
         inputEquipo.value = val;
-        inputEquipo.disabled = true;
         inputRut.disabled = false;
         inputRut.focus();
         statusBox.innerText = "Paso 2: Anotar RUT de la persona (si es K usar -11)";
         statusBox.className = "status status-step2";
-        if (inputRut.value.trim() !== "") {
-          btnGuardar.disabled = false;
-        }
+        actualizarEstadoBoton();
       } else {
         statusBox.innerText = "Falta anotar el número de equipo";
         statusBox.className = "status danger";
@@ -305,6 +331,8 @@
           statusBox.innerText = "Anotar número de equipo a devolver";
           statusBox.className = "status";
         }
+      } else {
+        actualizarEstadoBoton();
       }
     });
 
