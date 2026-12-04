@@ -160,10 +160,10 @@
       <input type="text" inputmode="numeric" id="inputEquipo" placeholder="Anotar número de equipo..." autocomplete="off">
     </div>
 
-    <!-- Campo RUT (Solo visible/activo en Retiro) -->
+    <!-- Campo RUT (Sin inputmode="numeric" para permitir escribir K directamente) -->
     <div class="input-group" id="groupRut">
       <label for="inputRut">RUT de la Persona:</label>
-      <input type="text" inputmode="numeric" id="inputRut" placeholder="Anotar RUT (si es K usar -11)..." autocomplete="off">
+      <input type="text" id="inputRut" placeholder="Anotar RUT sin puntos ni guion (ej: 9075758K)..." autocomplete="off">
     </div>
 
     <!-- Botón Guardar -->
@@ -232,34 +232,16 @@
     }
 
     // Formateo automático de RUT chileno:
-    // - 8 dígitos terminado en -11: 1004986011 -> 10.049.860-11
-    // - 7 dígitos terminado en -11 (ej: 907575811 -> 9.075.758-11, o con 0 inicial 0907575811 -> 9.075.758-11)
-    // - Terminados en 1-1: 208148311 -> 20.814.831-1
+    // Toma siempre el último carácter (0-9 o K) como dígito verificador.
+    // 208148311 -> 20.814.831-1
+    // 9075758K  -> 9.075.758-K
     function formatearRutChileno(valor) {
       let limpio = valor.toUpperCase().replace(/[^0-9K]/g, "");
       if (limpio === "") return "";
+      if (limpio.length === 1) return limpio;
       
-      let cuerpo = "";
-      let dv = "";
-      
-      const esRut10DigitosK = limpio.endsWith("11") && limpio.length === 10;
-      const esRut9DigitosK = limpio.endsWith("11") && limpio.length === 9 && /^[3-9]/.test(limpio);
-
-      if (esRut10DigitosK || esRut9DigitosK) {
-        cuerpo = limpio.slice(0, -2);
-        dv = "11";
-      } else {
-        cuerpo = limpio.slice(0, -1);
-        dv = limpio.slice(-1);
-      }
-
-      if (cuerpo.length === 8 && cuerpo.startsWith("0")) {
-        cuerpo = cuerpo.slice(1);
-      }
-      
-      if (limpio.length === 1 || (limpio.length === 2 && dv === "11")) {
-        return limpio;
-      }
+      let cuerpo = limpio.slice(0, -1);
+      let dv = limpio.slice(-1);
       
       let cuerpoFormateado = "";
       while (cuerpo.length > 3) {
@@ -294,7 +276,7 @@
         const valEquipo = limpiarTexto(inputEquipo.value);
         if (valEquipo !== "") {
           inputEquipo.value = valEquipo;
-          statusBox.innerText = "Paso 2: Anotar RUT de la persona (si es K usar -11)";
+          statusBox.innerText = "Paso 2: Anotar RUT de la persona";
           statusBox.className = "status status-step2";
         } else {
           statusBox.innerText = "Falta anotar el número de equipo";
@@ -311,7 +293,7 @@
         inputEquipo.value = val;
         inputRut.disabled = false;
         inputRut.focus();
-        statusBox.innerText = "Paso 2: Anotar RUT de la persona (si es K usar -11)";
+        statusBox.innerText = "Paso 2: Anotar RUT de la persona";
         statusBox.className = "status status-step2";
         actualizarEstadoBoton();
       } else {
@@ -381,7 +363,7 @@
         }
       }
 
-      // Convierte -11 a -K antes de enviar al servidor
+      // Mantiene compatibilidad por si alguien escribe -11 manualmente
       if (rut.endsWith("-11")) {
         rut = rut.slice(0, -3) + "-K";
       }
